@@ -16,8 +16,8 @@ import com.timepass.url_shortner.exception.UrlExpireException;
 import com.timepass.url_shortner.exception.UrlNotFound;
 import com.timepass.url_shortner.exception.WrongUrlException;
 import com.timepass.url_shortner.model.Url;
-import com.timepass.url_shortner.model.UrlChecker;
 import com.timepass.url_shortner.repository.UrlRepository;
+import com.timepass.url_shortner.util.UrlChecker;
 
 @Service
 public class UrlService {

@@ -3,7 +3,7 @@ spring:
     name: url-shortner
   data:
     mongodb:
-      uri: ${MONGO_DB:http://localhost:27017/url_shorter_db}
+      uri: ${MONGO_DB:mongodb://localhost:27017/url_shorter_db}
       auto-index-creation: true
 
 timepass:

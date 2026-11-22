@@ -1,4 +1,4 @@
-package com.timepass.url_shortner.model;
+package com.timepass.url_shortner.util;
 
 import java.net.InetAddress;
 import java.net.URI;
