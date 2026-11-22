@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: url-shortner
+  data:
+    mongodb:
+      uri: ${MONGO_DB:http://localhost:27017/url_shorter_db}
+      auto-index-creation: true
+
+timepass:
+  url: ${BASE_URL:"http://localhost:8080/url/"}
