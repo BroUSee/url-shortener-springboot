@@ -27,13 +27,20 @@ public class UrlController {
         this.urlService = urlService ;
     }
 
+    /**
+     * This controller short the url and give shorter url
+     */
+    
     @GetMapping("/{urlCode}")
     public ResponseEntity<Void> getActualUrl(@PathVariable String urlCode){
         String url = urlService.getActualUrl(urlCode);
         System.out.println(url);
         return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(url)).build();
     }
-
+    
+    /**
+     * This controller short the url and give shorter url
+     */
     @PostMapping
     public ResponseEntity<ShorterUrlResponseDto> getShorterUrl(@Valid @RequestBody ShorterUrlRequestDto shorterUrlRequestDto){
         return new ResponseEntity<>(urlService.getShorterUrl(shorterUrlRequestDto) , HttpStatus.CREATED);

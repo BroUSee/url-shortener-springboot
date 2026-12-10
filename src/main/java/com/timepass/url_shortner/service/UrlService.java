@@ -1,12 +1,14 @@
-package com.timepass.url_shortner.service ;
+package com.timepass.url_shortner.service;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import com.timepass.url_shortner.dto.ShorterUrlRequestDto;
@@ -19,26 +21,32 @@ import com.timepass.url_shortner.model.Url;
 import com.timepass.url_shortner.repository.UrlRepository;
 import com.timepass.url_shortner.util.UrlChecker;
 
+import lombok.extern.slf4j.Slf4j;
+
 @Service
+@Slf4j
 public class UrlService {
 
-    private static final String BASE62 =
-            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    private static final String BASE62 = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private static final int CODE_LENGTH = 7;
     private static final int MAX_RETRIES = 5;
     private static final int DEFAULT_EXPIRY_MINUTES = 7;
-    private static final Set<String> RESERVED = Set.of("api", "actuator", "error", "swagger-ui" , "count");
-    
-    private final UrlChecker urlChecker ;
+    private final static int BASE_REDIS_EXPIRY_TIME = 12;
+    private final static String PREFIX = "url:";
+    private static final Set<String> RESERVED = Set.of("api", "actuator", "error", "swagger-ui", "count");
+
+    private final UrlChecker urlChecker;
     private final UrlRepository urlRepository;
     private final SecureRandom random = new SecureRandom();
+    private final StringRedisTemplate stringRedisTemplate;
 
     @Value("${timepass.url}")
     private String baseUrl;
 
-    public UrlService(UrlRepository urlRepository, UrlChecker urlChecker) {
+    public UrlService(UrlRepository urlRepository, UrlChecker urlChecker, StringRedisTemplate stringRedisTemplate) {
         this.urlRepository = urlRepository;
-        this.urlChecker = urlChecker ;
+        this.urlChecker = urlChecker;
+        this.stringRedisTemplate = stringRedisTemplate;
     }
 
     public ShorterUrlResponseDto getShorterUrl(ShorterUrlRequestDto req) {
@@ -61,19 +69,36 @@ public class UrlService {
     }
 
     public String getActualUrl(String code) {
+        String t = null;
+
+        try {
+            t = stringRedisTemplate.opsForValue().get(PREFIX + code);
+        } catch (Exception e) {
+            log.warn("Redis Unavailable: " , e);
+        }
+
+        if (t != null) {
+            urlRepository.incrementCount(code);
+            return t;
+        }
         Url url = findOrThrow(code);
         if (url.getExpire().isBefore(Instant.now())) {
             throw new UrlExpireException("Url is expired");
         }
         urlRepository.incrementCount(code);
+        Duration ttl = Duration.between(Instant.now(), url.getExpire());
+        long time = Math.min(ttl.getSeconds(), BASE_REDIS_EXPIRY_TIME * 60 * 60);
+        try{
+            stringRedisTemplate.opsForValue().set(PREFIX + code, url.getUrl(), Duration.ofSeconds(time));
+        }catch(Exception e){
+            log.warn("Redis Unavailable: " , e);
+        }
         return url.getUrl();
     }
 
     public ShorterUrlResponseDto getCount(String code) {
         return toResponse(findOrThrow(code));
     }
-
-    // ---- helpers ----
 
     private Url findOrThrow(String code) {
         return urlRepository.findById(code)
@@ -114,7 +139,7 @@ public class UrlService {
 
     private ShorterUrlResponseDto toResponse(Url url) {
         ShorterUrlResponseDto dto = new ShorterUrlResponseDto();
-        dto.setShortUrl(baseUrl.replaceAll("/+$", "") + "/" + url.getUrlCode());
+        dto.setShortUrl(baseUrl + url.getUrlCode());
         dto.setCount(url.getCount());
         dto.setCreatedAt(url.getCreatedAt());
         dto.setExpiredIn(url.getExpire());
