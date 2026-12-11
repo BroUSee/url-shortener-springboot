@@ -12,6 +12,10 @@ import com.timepass.url_shortner.model.Url;
 public interface UrlRepository extends MongoRepository<Url , String>{
 
     @Query("{ '_id' : ?0 }")
-    @Update ("{ '$inc' : {count : 1 } }'")
+    @Update ("{ '$inc' : {count : 1 } }")
     void incrementCount(String urlCode);
+
+    @Query("{ '_id' : ?0 }")
+    @Update ("{ '$inc' : {count : ?1 } }")
+    int incrementCount(String urlCode , int count);
 }

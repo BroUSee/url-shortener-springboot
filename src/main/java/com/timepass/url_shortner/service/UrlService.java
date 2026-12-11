@@ -19,6 +19,7 @@ import com.timepass.url_shortner.exception.UrlNotFound;
 import com.timepass.url_shortner.exception.WrongUrlException;
 import com.timepass.url_shortner.model.Url;
 import com.timepass.url_shortner.repository.UrlRepository;
+import com.timepass.url_shortner.util.RedisKeys;
 import com.timepass.url_shortner.util.UrlChecker;
 
 import lombok.extern.slf4j.Slf4j;
@@ -32,7 +33,8 @@ public class UrlService {
     private static final int MAX_RETRIES = 5;
     private static final int DEFAULT_EXPIRY_MINUTES = 7;
     private final static int BASE_REDIS_EXPIRY_TIME = 12;
-    private final static String PREFIX = "url:";
+    private final static String URL_PREFIX = RedisKeys.URL_PREFIX;
+    private final static String CLICK_PREFIX = RedisKeys.CLICK_PREFIX;
     private static final Set<String> RESERVED = Set.of("api", "actuator", "error", "swagger-ui", "count");
 
     private final UrlChecker urlChecker;
@@ -69,18 +71,16 @@ public class UrlService {
     }
 
     public String getActualUrl(String code) {
-        String t = null;
-
         try {
-            t = stringRedisTemplate.opsForValue().get(PREFIX + code);
+            String t = stringRedisTemplate.opsForValue().get(URL_PREFIX + code);
+            if (t != null) {
+                stringRedisTemplate.opsForValue().increment(CLICK_PREFIX + code);
+                return t;
+            }
         } catch (Exception e) {
             log.warn("Redis Unavailable: " , e);
         }
 
-        if (t != null) {
-            urlRepository.incrementCount(code);
-            return t;
-        }
         Url url = findOrThrow(code);
         if (url.getExpire().isBefore(Instant.now())) {
             throw new UrlExpireException("Url is expired");
@@ -89,7 +89,7 @@ public class UrlService {
         Duration ttl = Duration.between(Instant.now(), url.getExpire());
         long time = Math.min(ttl.getSeconds(), BASE_REDIS_EXPIRY_TIME * 60 * 60);
         try{
-            stringRedisTemplate.opsForValue().set(PREFIX + code, url.getUrl(), Duration.ofSeconds(time));
+            stringRedisTemplate.opsForValue().set(URL_PREFIX + code, url.getUrl(), Duration.ofSeconds(time));
         }catch(Exception e){
             log.warn("Redis Unavailable: " , e);
         }
@@ -138,12 +138,21 @@ public class UrlService {
     }
 
     private ShorterUrlResponseDto toResponse(Url url) {
+        int num = 0 ;
+
+        try{
+            String pending = stringRedisTemplate.opsForValue().get(CLICK_PREFIX + url.getUrlCode());
+            num =  pending == null ? 0 : Integer.parseInt(pending);
+        }catch(NumberFormatException e){
+            log.debug("Redis Have Not Key Of This Code");
+        }catch(Exception e){
+            log.error("Redis Click Count Getting Error", e);
+        }
         ShorterUrlResponseDto dto = new ShorterUrlResponseDto();
         dto.setShortUrl(baseUrl + url.getUrlCode());
-        dto.setCount(url.getCount());
+        dto.setCount(url.getCount() + num);
         dto.setCreatedAt(url.getCreatedAt());
         dto.setExpiredIn(url.getExpire());
-
         return dto;
     }
 }
